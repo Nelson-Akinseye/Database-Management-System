@@ -1,41 +1,77 @@
+import java.util.Scanner;
+
 public class Main {
 
-    /**
-     * The main program should run as interactive command line tool
-     *
-     * Implements the following algorithm
-     *
-     * Loop
-     *   Wait for user to type a query (on a single line)
-     *   Exit if input is "exit"
-     *   Run the query
-     *   Print the result (if any) or modify the data in the database
-     *
-     * @param args
-     */
     public static void main(String[] args) {
+        String folderName =
+                args.length > 0 ? args[0] : ".";
 
+        String schemaFileName =
+                args.length > 1 ? args[1] : "schema.txt";
+
+        Database database;
+
+        try {
+            database = new Database(
+                    folderName,
+                    schemaFileName);
+        } catch (RuntimeException exception) {
+            System.err.println(
+                    "Could not start database: "
+                            + exception.getMessage());
+            return;
+        }
+
+        Scanner scanner = new Scanner(System.in);
+
+        while (true) {
+            System.out.print("db> ");
+
+            if (!scanner.hasNextLine()) {
+                break;
+            }
+
+            String query = scanner.nextLine().trim();
+
+            if (query.equalsIgnoreCase("exit")) {
+                break;
+            }
+
+            if (!query.isEmpty()) {
+                runQuery(query, database);
+            }
+        }
+
+        scanner.close();
     }
 
-    /**
-     * Runs the given query on the database
-     *
-     * Implements the following algorithm
-     *
-     * Determine the type of query (from select, insert or delete)
-     * If select query
-     *   Select data
-     *   Print results
-     * Else if insert query
-     *   Insert data
-     * Else if delete is given
-     *   Delete data
-     *
-     * @param query
-     * @param db
-     */
-    public static void runQuery(String query, Database db) {
+    public static void runQuery(
+            String query,
+            Database database) {
 
+        String normalized = query.trim().toLowerCase();
+
+        try {
+            if (normalized.startsWith("select ")) {
+                ITable result = database.selectData(query);
+                IO.printTable(result, result.getSchema());
+
+            } else if (normalized.startsWith("insert ")) {
+                database.insertData(query);
+                System.out.println("Tuple inserted.");
+
+            } else if (normalized.startsWith("delete ")) {
+                database.deleteData(query);
+                System.out.println("Tuple(s) deleted.");
+
+            } else {
+                throw new InvalidQueryException();
+            }
+        } catch (InvalidQueryException exception) {
+            System.err.println("Invalid query.");
+        } catch (RuntimeException exception) {
+            System.err.println(
+                    "Query failed: " + exception.getMessage());
+        }
     }
-
 }

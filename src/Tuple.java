@@ -1,85 +1,166 @@
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
-/**
- * A tuple is an ordered collection of Objects and their associated types (Integer, Double or String)
- * Objects are stored in an array while types are stored in a map of (index, type)
- *
- */
 public class Tuple implements ITuple {
-    private Object[] values;
-    private Map<Integer, Class<?>> typeMap;
+    private final Object[] values;
+    private final Map<Integer, Class<?>> typeMap;
 
-    /**
-     * The constructor receives a schema and creates the object array and typemap (representing the tuple)
-     * The schema has the types of attributes stored as strings ("Integer", "Double", "String")
-     * Based upon these types the constructor stores the actual class (Integer.class, Double.class, String.class) to the typemap
-     * @param schema
-     */
     public Tuple(ISchema schema) {
+        int count = schema.getAttributes().size();
 
+        values = new Object[count];
+        typeMap = new HashMap<>();
+
+        for (int i = 0; i < count; i++) {
+            String type = schema.getType(i).trim();
+
+            switch (type.toLowerCase()) {
+                case "string":
+                    typeMap.put(i, String.class);
+                    break;
+                case "integer":
+                case "int":
+                    typeMap.put(i, Integer.class);
+                    break;
+                case "double":
+                    typeMap.put(i, Double.class);
+                    break;
+                case "boolean":
+                    typeMap.put(i, Boolean.class);
+                    break;
+                default:
+                    throw new IllegalArgumentException(
+                            "Unsupported attribute type: " + type);
+            }
+        }
     }
 
-    /**
-     * Stores the value at the given index in the (tuple) object
-     * The value is converted from the object to to its actual class from the typemap
-     * @param index
-     * @param value
-     */
     @Override
-
     public void setValue(int index, Object value) {
-
+        checkIndex(index);
+        values[index] = convertValue(index, value);
     }
 
-    /**
-     * Returns the value at a given index from the tuple object
-     * @param index
-     * @return
-     * @param <T>
-     */
     @Override
     @SuppressWarnings("unchecked")
     public <T> T getValue(int index) {
-
+        checkIndex(index);
+        return (T) values[index];
     }
 
-    /**
-     * Returns the tuple as an array of Objects
-     * @return
-     */
     @Override
     public Object[] getValues() {
-
+        return values.clone();
     }
 
-    /**
-     * Sets the tuple values to the provided ones
-     * The values are converted from objects to their actual classes from the typemap
-     * @param values
-     */
     @Override
-    public void setValues(Object[] values) {
+    public void setValues(Object[] newValues) {
+        if (newValues == null || newValues.length != values.length) {
+            throw new IllegalArgumentException(
+                    "Expected " + values.length + " values");
+        }
 
+        for (int i = 0; i < newValues.length; i++) {
+            setValue(i, newValues[i]);
+        }
     }
 
-    /**
-     * Compare two tuples
-     * Tuples are equal only if all of their attribute values and corresponding attribute types match
-     * @param o
-     * @return
-     */
+    private Object convertValue(int index, Object value) {
+        if (value == null) {
+            return null;
+        }
+
+        Class<?> expectedType = typeMap.get(index);
+
+        if (expectedType.isInstance(value)) {
+            return value;
+        }
+
+        String text = removeQuotes(value.toString().trim());
+
+        if (expectedType == String.class) {
+            return text;
+        }
+
+        if (expectedType == Integer.class) {
+            if (value instanceof Number) {
+                return ((Number) value).intValue();
+            }
+
+            return Integer.valueOf(text);
+        }
+
+        if (expectedType == Double.class) {
+            if (value instanceof Number) {
+                return ((Number) value).doubleValue();
+            }
+
+            return Double.valueOf(text);
+        }
+
+        if (expectedType == Boolean.class) {
+            if (!text.equalsIgnoreCase("true")
+                    && !text.equalsIgnoreCase("false")) {
+                throw new IllegalArgumentException(
+                        "Invalid Boolean value: " + value);
+            }
+
+            return Boolean.valueOf(text);
+        }
+
+        throw new IllegalArgumentException(
+                "Unsupported type at index " + index);
+    }
+
+    private String removeQuotes(String text) {
+        if (text.length() >= 2) {
+            boolean doubleQuoted =
+                    text.startsWith("\"") && text.endsWith("\"");
+            boolean singleQuoted =
+                    text.startsWith("'") && text.endsWith("'");
+
+            if (doubleQuoted || singleQuoted) {
+                return text.substring(1, text.length() - 1);
+            }
+        }
+
+        return text;
+    }
+
+    private void checkIndex(int index) {
+        if (index < 0 || index >= values.length) {
+            throw new IndexOutOfBoundsException(
+                    "Invalid tuple index: " + index);
+        }
+    }
+
     @Override
-    public boolean equals(Object o) {
+    public boolean equals(Object object) {
+        if (this == object) {
+            return true;
+        }
 
+        if (!(object instanceof Tuple)) {
+            return false;
+        }
+
+        Tuple other = (Tuple) object;
+
+        return Arrays.deepEquals(values, other.values)
+                && Objects.equals(typeMap, other.typeMap);
     }
 
-    /**
-     * Computes the hashcode of the tuple using its attribute values and types
-     * @return
-     */
     @Override
     public int hashCode() {
+        int result = Arrays.deepHashCode(values);
+        result = 31 * result + typeMap.hashCode();
+        return result;
+    }
 
+    @Override
+    public String toString() {
+        return Arrays.toString(values);
     }
 }

@@ -1,114 +1,257 @@
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
-import java.io.FileReader;
-import java.io.FileWriter;
 import java.io.IOException;
-import java.util.HashMap;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
-/**
- * this is the IO utility class
- */
 public class IO {
 
-    /**
-     * Reads the table's data from a csv file
-     *
-     * Implement the following algorithm
-     *
-     * Open the csv file from the folder (corresponding to the tablename)
-     *   For each line in the csv file
-     *     Parse the line to get attribute values
-     *     Create a new tuple with the schema of the table
-     *     Set the tuple values to the attribute values
-     *     Add the tuple to the table
-     * Close file
-     *
-     * Return table
-     * @param tablename
-     * @param schema
-     * @param folder
-     * @return
-     */
-    public static ITable readTable(String tablename, ISchema schema, String folder) {
+    public static ITable readTable(
+            String tableName,
+            ISchema schema,
+            String folder) {
 
+        Table table = new Table(tableName, schema);
+        Path file = tablePath(tableName, folder);
+
+        if (!Files.exists(file)) {
+            return table;
+        }
+
+        try (BufferedReader reader = Files.newBufferedReader(file)) {
+            String line;
+
+            while ((line = reader.readLine()) != null) {
+                if (line.trim().isEmpty()) {
+                    continue;
+                }
+
+                List<String> fields = parseCsvLine(line);
+
+                if (fields.size() != schema.getAttributes().size()) {
+                    throw new IllegalArgumentException(
+                            "Incorrect number of values in " + file
+                                    + ": " + line);
+                }
+
+                Tuple tuple = new Tuple(schema);
+                tuple.setValues(fields.toArray(new Object[0]));
+                table.addTuple(tuple);
+            }
+        } catch (IOException exception) {
+            throw new RuntimeException(
+                    "Could not read table " + tableName, exception);
+        }
+
+        return table;
     }
 
-    /**
-     * Writes the tables' data to a csv file
-     *
-     * Implement the following algorithm
-     *
-     * Open the csv file from the folder (corresponding to the tablename)
-     * Clear all file content
-     * For each tuple in table
-     *   Write the tuple values to the file in csv format
-     *
-     * @param table
-     * @param folder
-     */
     public static void writeTable(ITable table, String folder) {
+        Path file = tablePath(table.getName(), folder);
+        createFolder(file.getParent());
 
+        try (BufferedWriter writer = Files.newBufferedWriter(
+                file,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.TRUNCATE_EXISTING)) {
+
+            for (ITuple tuple : table.getTuples()) {
+                writer.write(toCsv(tuple.getValues()));
+                writer.newLine();
+            }
+        } catch (IOException exception) {
+            throw new RuntimeException(
+                    "Could not write table " + table.getName(), exception);
+        }
     }
 
-    /**
-     * Prints the table to console (mainly used to print the output of the select query)
-     *
-     * Implements the following algorithm
-     *
-     * Print the attribute names from the schema as tab separated values
-     * For each tuple in the table
-     *   Print the values in tab separated format
-     *
-     *
-     * @param table
-     * @param schema
-     */
     public static void printTable(ITable table, ISchema schema) {
+        int count = schema.getAttributes().size();
 
+        for (int i = 0; i < count; i++) {
+            if (i > 0) {
+                System.out.print("\t");
+            }
+
+            System.out.print(schema.getName(i));
+        }
+
+        System.out.println();
+
+        for (ITuple tuple : table.getTuples()) {
+            Object[] values = tuple.getValues();
+
+            for (int i = 0; i < values.length; i++) {
+                if (i > 0) {
+                    System.out.print("\t");
+                }
+
+                System.out.print(values[i]);
+            }
+
+            System.out.println();
+        }
     }
 
+    public static void writeTuple(
+            String tableName,
+            Object[] values,
+            String folder) {
 
-    /**
-     * Writes a tuple to a csv file
-     *
-     * Implements the following algorithm
-     *
-     * Open the csv file from the folder (corresponding to the tablename)
-     * Append the tuple (as array of strings) in the csv format to the file
-     *
-     * @param tableName
-     * @param values
-     * @param folder
-     */
-    public static void writeTuple(String tableName, Object[] values, String folder) {
+        Path file = tablePath(tableName, folder);
+        createFolder(file.getParent());
 
+        try (BufferedWriter writer = Files.newBufferedWriter(
+                file,
+                StandardOpenOption.CREATE,
+                StandardOpenOption.APPEND)) {
+
+            writer.write(toCsv(values));
+            writer.newLine();
+        } catch (IOException exception) {
+            throw new RuntimeException(
+                    "Could not append to table " + tableName, exception);
+        }
     }
 
-    /**
-     * Reads and parses the schema, creates schema objects and (empty) tables and adds them to the provided database
-     * The schema is stored in a text file:
-     *
-     * Implements the following algorithm
-     *
-     * Open the schema file
-     * For each line
-     *   Parse the line to get the table name, attribute names and attribute types
-     *   Create an attribute map of (index, att_name:att_type) pairs
-     *   For each attribute
-     *     Store the index and name:type pair in the map (index represents the position of attribute in the schema)
-     *   Create a new schema object with this attribute map
-     *   Add the schema object to the database
-     *   Create a new table object with the table name and the schema object
-     *   Add the table to the database
-     *
-     * @param schemaFileName
-     * @param folderName
-     * @param db
-     */
-    public static void readSchema(String schemaFileName, String folderName, Database db) {
+    public static void readSchema(
+            String schemaFileName,
+            String folderName,
+            Database database) {
 
+        Path schemaPath = Paths.get(schemaFileName);
+
+        if (!schemaPath.isAbsolute()) {
+            schemaPath = Paths.get(folderName, schemaFileName);
+        }
+
+        try (BufferedReader reader =
+                     Files.newBufferedReader(schemaPath)) {
+
+            String line;
+
+            while ((line = reader.readLine()) != null) {
+                line = line.trim();
+
+                if (line.isEmpty() || line.startsWith("#")) {
+                    continue;
+                }
+
+                String[] pieces = line.split("\\s*,\\s*");
+
+                if (pieces.length < 2) {
+                    pieces = line.split("\\s+");
+                }
+
+                if (pieces.length < 2) {
+                    throw new IllegalArgumentException(
+                            "Invalid schema line: " + line);
+                }
+
+                String tableName = pieces[0].trim();
+                Map<Integer, String> attributes =
+                        new LinkedHashMap<>();
+
+                for (int i = 1; i < pieces.length; i++) {
+                    String declaration = pieces[i].trim();
+
+                    if (!declaration.contains(":")) {
+                        throw new IllegalArgumentException(
+                                "Invalid attribute: " + declaration);
+                    }
+
+                    attributes.put(i - 1, declaration);
+                }
+
+                ISchema schema = new Schema(attributes);
+
+                database.addSchema(schema);
+                database.addTable(new Table(tableName, schema));
+            }
+        } catch (IOException exception) {
+            throw new RuntimeException(
+                    "Could not read schema file " + schemaPath,
+                    exception);
+        }
     }
 
+    static List<String> parseCsvLine(String line) {
+        List<String> result = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        boolean quoted = false;
+        char quoteCharacter = '\0';
 
+        for (int i = 0; i < line.length(); i++) {
+            char character = line.charAt(i);
+
+            if ((character == '"' || character == '\'')
+                    && (!quoted || character == quoteCharacter)) {
+                if (!quoted) {
+                    quoted = true;
+                    quoteCharacter = character;
+                } else {
+                    quoted = false;
+                }
+            } else if (character == ',' && !quoted) {
+                result.add(current.toString().trim());
+                current.setLength(0);
+            } else {
+                current.append(character);
+            }
+        }
+
+        result.add(current.toString().trim());
+        return result;
+    }
+
+    private static String toCsv(Object[] values) {
+        StringBuilder result = new StringBuilder();
+
+        for (int i = 0; i < values.length; i++) {
+            if (i > 0) {
+                result.append(',');
+            }
+
+            String text = values[i] == null
+                    ? ""
+                    : values[i].toString();
+
+            if (text.contains(",")
+                    || text.contains("\"")
+                    || text.contains("\n")) {
+
+                text = "\"" + text.replace("\"", "\"\"") + "\"";
+            }
+
+            result.append(text);
+        }
+
+        return result.toString();
+    }
+
+    private static Path tablePath(
+            String tableName,
+            String folder) {
+
+        return Paths.get(folder, tableName + ".csv");
+    }
+
+    private static void createFolder(Path folder) {
+        if (folder == null) {
+            return;
+        }
+
+        try {
+            Files.createDirectories(folder);
+        } catch (IOException exception) {
+            throw new RuntimeException(
+                    "Could not create folder " + folder, exception);
+        }
+    }
 }

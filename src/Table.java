@@ -1,86 +1,72 @@
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 
-/**
- * A table has a name, a schema and a list of tuples
- */
 public class Table implements ITable {
-    private String name;
-    private List<ITuple> tuples;
-    private ISchema schema;
+    private final String name;
+    private final List<ITuple> tuples;
+    private final ISchema schema;
 
-    /**
-     * constructor
-     * @param name
-     * @param schema
-     */
     public Table(String name, ISchema schema) {
-
+        this.name = name;
+        this.schema = schema;
+        this.tuples = new ArrayList<>();
     }
 
-    /**
-     * Returns the table name
-     * @return
-     */
     @Override
     public String getName() {
-
+        return name;
     }
 
-    /**
-     * adds a tuple to the table
-     * @param tuple
-     */
     @Override
     public void addTuple(ITuple tuple) {
+        if (tuple == null) {
+            throw new IllegalArgumentException("Tuple cannot be null");
+        }
 
+        tuples.add(tuple);
     }
 
-    /**
-     * Returns the list of tuples
-     * @return
-     */
     @Override
     public List<ITuple> getTuples() {
-
+        return tuples;
     }
 
-    /**
-     * Returns the table schema
-     * @return
-     */
     @Override
     public ISchema getSchema() {
-
+        return schema;
     }
 
-    /**
-     * Returns the table name and tuples as string for debugging purposes (if needed)
-     * @return
-     */
     @Override
     public String toString() {
-
+        return "Table{name='" + name
+                + "', schema=" + schema
+                + ", tuples=" + tuples + "}";
     }
 
-    /**
-     * Compares two tables for equality
-     * Two tables are equal if (b) their schema match and (b) they contain the same tuples
-     * Tables are considered as sets in database theory, so the comparison is set based and not array based, i.e. order doesn't matter
-     * @param obj
-     * @return
-     */
     @Override
-    public boolean equals(Object obj) {
+    public boolean equals(Object object) {
+        if (this == object) {
+            return true;
+        }
 
+        if (!(object instanceof Table)) {
+            return false;
+        }
+
+        Table other = (Table) object;
+
+        Set<ITuple> thisTuples = new HashSet<>(tuples);
+        Set<ITuple> otherTuples = new HashSet<>(other.tuples);
+
+        return Objects.equals(schema, other.schema)
+                && thisTuples.equals(otherTuples);
     }
 
-    /**
-     * Computes the hashcode of the table using its tuples
-     * @return
-     */
     @Override
     public int hashCode() {
-
+        return Objects.hash(schema, new HashSet<>(tuples));
     }
 }
